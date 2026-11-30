@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>หลังบ้าน | INTELIOSIUS</title>
+<style>
+:root{--bg:#fff;--surface:#fafafa;--ink:#27272a;--muted:#71717a;--line:#e4e4e7;--accent:#3b82f6;--on:#fff;--bad:#b91c1c;color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#18181b;--surface:#1f1f23;--ink:#f4f4f5;--muted:#a1a1aa;--line:#323238;--accent:#60a5fa;--on:#18181b;--bad:#f87171}}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans Thai",Sarabun,Tahoma,sans-serif;line-height:1.6}
+main{max-width:760px;margin:0 auto;padding:20px 14px 60px}
+h1{font-size:1.4rem;margin:0 0 16px}h2{font-size:1.05rem;margin:28px 0 10px}
+form,.box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:10px}
+label{display:grid;gap:4px;font-size:.9rem;color:var(--muted)}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button{cursor:pointer}button.p{background:var(--accent);color:var(--on);border-color:var(--accent)}
+button.d{color:var(--bad)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#msg{min-height:1.6em;margin:12px 0;color:var(--muted)}#msg.bad{color:var(--bad)}
+.s{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.s>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.s .t{font-weight:700;margin-right:auto}
+.ch{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-top:1px solid var(--line);margin-top:6px;font-size:.92rem}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>หลังบ้าน INTELIOSIUS</h1>
+<div id="msg" role="status"></div>
+
+<form id="login"><label>รหัสผ่าน<input id="pw" type="password" autocomplete="current-password" required></label><button class="p">เข้าสู่ระบบ</button></form>
+
+<div id="dash" hidden>
+  <h2>1. สร้างเรื่องใหม่</h2>
+  <form id="sf">
+    <label>id (ตัวอักษรอังกฤษพิมพ์เล็กกับตัวเลข ใช้ในลิงก์)<input id="sid" pattern="[a-z0-9]{1,30}" required></label>
+    <label>ชื่อเรื่อง<input id="stitle" required></label>
+    <label>เรื่องย่อ<textarea id="sdesc" rows="2"></textarea></label>
+    <button class="p">สร้างเรื่อง</button>
+  </form>
+
+  <h2>2. ลงตอนใหม่</h2>
+  <form id="chf">
+    <label>เรื่อง<select id="chs" required></select></label>
+    <label>ตอนที่<input id="chn" type="number" min="1" max="9999" required></label>
+    <label>รูปหน้าทั้งหมด (เลือกหลายไฟล์ เรียงตามชื่อไฟล์ เช่น 01, 02, 03)<input id="chc" type="file" accept="image/*" multiple required></label>
+    <label>เลเยอร์ตัวหนังสือโปร่งใส (ไม่บังคับ ต้องมีจำนวนเท่ากับรูปหน้า)<input id="cht" type="file" accept="image/png,image/webp" multiple></label>
+    <button class="p">อัปโหลดตอนนี้</button>
+  </form>
+
+  <h2>เรื่องทั้งหมด</h2>
+  <div id="list"></div>
+</div>
+</main>
+<script>
+var $=function(s){return document.querySelector(s);};
+function msg(t,bad){var m=$("#msg");m.textContent=t;m.className=bad?"bad":"";}
+function show(on){$("#login").hidden=on;$("#dash").hidden=!on;}
+async function api(path,opt){
+  var r=await fetch(path,Object.assign({credentials:"same-origin"},opt)),d={};
+  try{d=await r.json();}catch(e){}
+  if(r.status===401&&path!=="/api/login"){show(false);throw new Error("กรุณาเข้าสู่ระบบ");}
+  if(!r.ok)throw new Error(d.error||"เกิดข้อผิดพลาด ("+r.status+")");
+  return d;
+}
+function nat(a,b){return a.name.localeCompare(b.name,undefined,{numeric:true});}
+async function toWebp(f){
+  if(f.type==="image/webp")return f;
+  var bmp=await createImageBitmap(f),c=document.createElement("canvas");
+  c.width=bmp.width;c.height=bmp.height;c.getContext("2d").drawImage(bmp,0,0);
+  var b=await new Promise(function(r){c.toBlob(r,"image/webp",0.92);});
+  if(!b||b.type!=="image/webp")throw new Error("เบราว์เซอร์นี้แปลงเป็น WebP ไม่ได้ ใช้ Chrome หรือ Edge");
+  return b;
+}
+async function put(key,file){return api("/api/admin/file?key="+encodeURIComponent(key),{method:"PUT",body:await toWebp(file)});}
+
+async function refresh(){
+  var list=await api("/api/admin/series"),sel=$("#chs"),cur=sel.value;
+  sel.innerHTML=list.map(function(s){return '<option value="'+s.id+'">'+s.title+' ('+s.id+')</option>';}).join("");
+  if(cur)sel.value=cur;
+  fillNum(list);
+  $("#list").innerHTML=list.length?list.map(function(s){
+    return '<div class="s"><div><span class="t">'+s.title+' <small>('+s.id+')</small></span>'+
+      '<label style="display:inline-block"><span>'+(s.cover?'เปลี่ยนปก':'ใส่ปก')+'</span> <input type="file" accept="image/*" data-cover="'+s.id+'"></label>'+
+      '<button class="d" data-ds="'+s.id+'">ลบเรื่อง</button></div>'+
+      s.chapters.map(function(c){return '<div class="ch"><span>ตอนที่ '+c.n+' ('+c.pages+' หน้า'+(c.text?', มีเลเยอร์ตัวหนังสือ':'')+')</span><button class="d" data-dc="'+s.id+':'+c.n+'">ลบ</button></div>';}).join("")+'</div>';
+  }).join(""):'<p>ยังไม่มีเรื่อง สร้างเรื่องแรกด้านบนได้เลย</p>';
+  window._list=list;
+}
+function fillNum(list){
+  var s=(list||window._list||[]).filter(function(x){return x.id===$("#chs").value;})[0];
+  $("#chn").value=s&&s.chapters.length?s.chapters[s.chapters.length-1].n+1:1;
+}
+$("#chs").onchange=function(){fillNum();};
+
+$("#login").onsubmit=async function(e){e.preventDefault();
+  try{await api("/api/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({password:$("#pw").value})});$("#pw").value="";show(true);msg("");await refresh();}
+  catch(err){msg(err.message,true);}
+};
+$("#sf").onsubmit=async function(e){e.preventDefault();
+  var id=$("#sid").value,h=0;for(var i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))%360;
+  try{await api("/api/admin/series",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:id,title:$("#stitle").value,desc:$("#sdesc").value,hue:h})});
+    msg("สร้างเรื่องแล้ว ต่อไปใส่ปกและลงตอนได้เลย");e.target.reset();await refresh();$("#chs").value=id;fillNum();}
+  catch(err){msg(err.message,true);}
+};
+$("#chf").onsubmit=async function(e){e.preventDefault();
+  var s=$("#chs").value,n=+$("#chn").value,clean=[].slice.call($("#chc").files).sort(nat),text=[].slice.call($("#cht").files).sort(nat);
+  if(!s||!n||!clean.length)return msg("เลือกเรื่อง ใส่เลขตอน และเลือกรูปหน้าก่อน",true);
+  if(text.length&&text.length!==clean.length)return msg("จำนวนรูปตัวหนังสือ ("+text.length+") ต้องเท่ากับจำนวนหน้า ("+clean.length+")",true);
+  try{
+    for(var i=0;i<clean.length;i++){
+      msg("กำลังอัปโหลดหน้า "+(i+1)+" จาก "+clean.length+" ...");
+      await put("series/"+s+"/"+n+"/"+(i+1)+".webp",clean[i]);
+      if(text.length)await put("series/"+s+"/"+n+"/"+(i+1)+"-th.webp",text[i]);
+    }
+    await api("/api/admin/chapter",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({seriesId:s,n:n,pages:clean.length,text:text.length>0})});
+    msg("เสร็จแล้ว ตอนที่ "+n+" ขึ้นเว็บแล้ว");e.target.reset();await refresh();
+  }catch(err){msg(err.message,true);}
+};
+$("#list").onchange=async function(e){var id=e.target.getAttribute("data-cover");if(!id||!e.target.files[0])return;
+  try{msg("กำลังอัปโหลดปก ...");await put("series/"+id+"/cover.webp",e.target.files[0]);msg("เปลี่ยนปกแล้ว (เว็บอาจใช้ปกเก่าอีกสักพักเพราะแคช)");await refresh();}catch(err){msg(err.message,true);}
+};
+$("#list").onclick=async function(e){
+  var ds=e.target.getAttribute("data-ds"),dc=e.target.getAttribute("data-dc");
+  try{
+    if(ds&&confirm("ลบเรื่อง "+ds+" พร้อมทุกตอนและรูปทั้งหมด? ย้อนกลับไม่ได้")){await api("/api/admin/series?id="+ds,{method:"DELETE"});msg("ลบเรื่องแล้ว");await refresh();}
+    if(dc){var p=dc.split(":");if(confirm("ลบตอนที่ "+p[1]+" พร้อมรูปทั้งหมด?")){await api("/api/admin/chapter?seriesId="+p[0]+"&n="+p[1],{method:"DELETE"});msg("ลบตอนแล้ว");await refresh();}}
+  }catch(err){msg(err.message,true);}
+};
+api("/api/admin/series").then(function(){show(true);return refresh();}).catch(function(){show(false);});
+</script>
+</body>
+</html>
