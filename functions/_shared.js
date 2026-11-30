@@ -36,9 +36,9 @@ export async function listSeries(env, onlyWithChapters) {
 export async function deletePrefix(env, prefix) {
   let cursor;
   do {
-    const l = await env.BUCKET.list({ prefix, cursor });
-    if (l.objects.length) await env.BUCKET.delete(l.objects.map((o) => o.key));
-    cursor = l.truncated ? l.cursor : undefined;
+    const l = await env.FILES.list({ prefix, cursor });
+    await Promise.all(l.keys.map((k) => env.FILES.delete(k.name)));
+    cursor = l.list_complete ? undefined : l.cursor;
   } while (cursor);
 }
 export const ID = /^[a-z0-9]{1,30}$/;

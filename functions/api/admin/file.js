@@ -6,7 +6,7 @@ export async function onRequestPut({ request, env }) {
   if (!m) return json({ error: "ชื่อไฟล์ไม่ถูกต้อง" }, 400);
   const body = await request.arrayBuffer();
   if (!body.byteLength || body.byteLength > 25 * 1024 * 1024) return json({ error: "ไฟล์ว่างหรือใหญ่เกิน 25 MB" }, 400);
-  await env.BUCKET.put(key, body, { httpMetadata: { contentType: "image/webp" } });
+  await env.FILES.put(key, body);
   if (m[2] === "cover.webp") await env.DB.prepare("UPDATE series SET has_cover=1,updated=? WHERE id=?").bind(Date.now(), m[1]).run();
   return json({ ok: true });
 }
