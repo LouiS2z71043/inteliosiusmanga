@@ -153,32 +153,108 @@ function tilePerm(w,h,seed){var cols=Math.floor(w/TILE),rows=Math.floor(h/TILE),
   return {cols:cols,a:a};}
 
 /* ประกอบภาพกลับ: ชิ้นที่ i ของไฟล์ คือชิ้นที่ a[i] ของภาพจริง */
-function drawPage(canvas,url,seed){
-  var im=new Image();
-  im.onload=function(){
-    var w=im.naturalWidth,h=im.naturalHeight,T=TILE,p=tilePerm(w,h,seed),x=canvas.getContext("2d");
-    canvas.width=w;canvas.height=h;x.drawImage(im,0,0);
-    for(var i=0;i<p.a.length;i++){
-      var d=p.a[i];
-      x.clearRect((d%p.cols)*T,Math.floor(d/p.cols)*T,T,T);
-      x.drawImage(im,(i%p.cols)*T,Math.floor(i/p.cols)*T,T,T,(d%p.cols)*T,Math.floor(d/p.cols)*T,T,T);
-    }
-  };
-  im.src=url;
-}
-var IO=null;
-function startPages(id,n){
-  if(IO)IO.disconnect();
-  var spans=[].slice.call(document.querySelectorAll(".hc-lp"));
-  function load(sp){
-    var p=+sp.getAttribute("data-p"),seed="inteliosius|"+id+"/"+n+"/"+p,src=pageSrc(id,n,p),cs=sp.querySelectorAll("canvas");
-    drawPage(cs[0],src.clean,seed);
-    if(cs[1])drawPage(cs[1],src.text,seed);
+function loadImg(url){return new Promise(function(ok,no){var im=new Image();im.onload=function(){ok(im);};im.onerror=no;im.src=url;});}
+
+/* วิธีสำรอง (canvas 2D) ใช้เมื่อเบราว์เซอร์ไม่รองรับ WebGL หรือรูปใหญ่เกินที่ GPU รับได้ */
+function drawIm(canvas,im,seed){
+  var w=im.naturalWidth,h=im.naturalHeight,T=TILE,p=tilePerm(w,h,seed),x=canvas.getContext("2d");
+  canvas.width=w;canvas.height=h;x.drawImage(im,0,0);
+  for(var i=0;i<p.a.length;i++){
+    var d=p.a[i];
+    x.clearRect((d%p.cols)*T,Math.floor(d/p.cols)*T,T,T);
+    x.drawImage(im,(i%p.cols)*T,Math.floor(i/p.cols)*T,T,T,(d%p.cols)*T,Math.floor(d/p.cols)*T,T,T);
   }
+}
+
+/* วิธีหลัก: WebGL ไม่เก็บภาพค้างในบัฟเฟอร์หลังแสดงผล ส่วนขยายที่ดึงภาพจาก canvas ทีหลังจึงมักได้ภาพว่าง */
+var FS="#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"+
+"uniform sampler2D uI,uP;uniform vec2 uS,uG;uniform float uT;\n"+
+"void main(){vec2 pc=vec2(gl_FragCoord.x,uS.y-gl_FragCoord.y);vec2 t=floor(pc/uT);vec2 sp=pc;\n"+
+"if(t.x<uG.x&&t.y<uG.y){vec2 s=floor(texture2D(uP,(t+.5)/uG).rg*255.+.5);sp=s*uT+(pc-t*uT);}\n"+
+"vec4 c=texture2D(uI,sp/uS);gl_FragColor=vec4(c.rgb*c.a,c.a);}";
+var VS="attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
+function glTex(gl,unit){
+  var t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return t;
+}
+function glShader(gl,type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return gl.getShaderParameter(s,gl.COMPILE_STATUS)?s:null;}
+/* คืน true ถ้าวาดสำเร็จ ภาพทุกชั้นต้องขนาดเท่ากัน */
+function glRender(cv,ims,seed){
+  var w=ims[0].naturalWidth,h=ims[0].naturalHeight,p=tilePerm(w,h,seed),rows=p.a.length/p.cols,i;
+  if(!p.a.length||p.cols>255||rows>255)return false;
+  for(i=0;i<ims.length;i++)if(ims[i].naturalWidth!==w||ims[i].naturalHeight!==h)return false;
+  cv.width=w;cv.height=h;
+  var gl=cv.getContext("webgl",{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:false});
+  if(!gl)return false;
+  cv._gl=gl;
+  if(w>gl.getParameter(gl.MAX_TEXTURE_SIZE)||h>gl.getParameter(gl.MAX_TEXTURE_SIZE))return false;
+  var vs=glShader(gl,gl.VERTEX_SHADER,VS),fs=glShader(gl,gl.FRAGMENT_SHADER,FS);if(!vs||!fs)return false;
+  var pr=gl.createProgram();gl.attachShader(pr,vs);gl.attachShader(pr,fs);gl.linkProgram(pr);
+  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return false;
+  gl.useProgram(pr);
+  var buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  var loc=gl.getAttribLocation(pr,"a");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  /* ตารางบอกว่าชิ้นปลายทาง d ต้องเอามาจากชิ้นไหนของไฟล์ */
+  var data=new Uint8Array(p.a.length*4);
+  for(i=0;i<p.a.length;i++){var d=p.a[i];data[d*4]=i%p.cols;data[d*4+1]=Math.floor(i/p.cols);data[d*4+3]=255;}
+  var pt=glTex(gl,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,p.cols,rows,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
+  gl.uniform1i(gl.getUniformLocation(pr,"uI"),0);gl.uniform1i(gl.getUniformLocation(pr,"uP"),1);
+  gl.uniform2f(gl.getUniformLocation(pr,"uS"),w,h);gl.uniform2f(gl.getUniformLocation(pr,"uG"),p.cols,rows);
+  gl.uniform1f(gl.getUniformLocation(pr,"uT"),TILE);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  gl.viewport(0,0,w,h);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  for(i=0;i<ims.length;i++){
+    var t=glTex(gl,0);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ims[i]);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.deleteTexture(t);
+  }
+  gl.deleteTexture(pt);
+  return gl.getError()===gl.NO_ERROR;
+}
+
+/* ใช้ WebGL ได้จำกัดจำนวนพร้อมกัน (ราว 16 ใบ) เลยวาดเฉพาะหน้าที่อยู่ใกล้จอ หน้าที่เลื่อนผ่านไปไกลจะคืนทรัพยากร */
+var IO=null,SP=[],NOGL=false;
+function mkCv(sp,p,w,h){var c=document.createElement("canvas");if(w){c.width=w;c.height=h;}c.setAttribute("role","img");c.setAttribute("aria-label","หน้า "+p);return c;}
+function setCvs(sp,list){while(sp.firstChild)sp.removeChild(sp.firstChild);list.forEach(function(c){sp.appendChild(c);});}
+function mount(sp,id,n){
+  var tok=++sp._t,p=+sp.getAttribute("data-p"),hasT=sp.getAttribute("data-t")==="1",seed="inteliosius|"+id+"/"+n+"/"+p,src=pageSrc(id,n,p);
+  Promise.all([loadImg(src.clean)].concat(hasT?[loadImg(src.text)]:[])).then(function(ims){
+    if(tok!==sp._t)return;
+    var cv=mkCv(sp,p);
+    if(!NOGL&&glRender(cv,ims,seed)){
+      cv._dead=0;
+      cv.addEventListener("webglcontextlost",function(e){e.preventDefault();});
+      cv.addEventListener("webglcontextrestored",function(){if(!cv._dead&&cv.parentNode===sp)mount(sp,id,n);});
+      setCvs(sp,[cv]);sp._live=1;sp._fb=0;return;
+    }
+    var c1=mkCv(sp,p);drawIm(c1,ims[0],seed);var list=[c1];
+    if(ims[1]){var c2=mkCv(sp,p);c2.className="hc-layer";c2.setAttribute("aria-hidden","true");c2.removeAttribute("role");c2.removeAttribute("aria-label");drawIm(c2,ims[1],seed);list.push(c2);}
+    setCvs(sp,list);sp._live=1;sp._fb=1;
+  }).catch(function(){});
+}
+function unmount(sp){
+  sp._t++;
+  if(!sp._live||sp._fb)return;
+  var cv=sp.querySelector("canvas");sp._live=0;if(!cv)return;
+  cv._dead=1;
+  var ext=cv._gl&&cv._gl.getExtension("WEBGL_lose_context");if(ext)ext.loseContext();
+  var nc=mkCv(sp,+sp.getAttribute("data-p"),cv.width,cv.height);
+  setCvs(sp,[nc]);
+}
+function startPages(id,n){
+  if(IO){IO.disconnect();IO=null;}
+  SP.forEach(unmount);
+  SP=[].slice.call(document.querySelectorAll(".hc-lp"));
+  SP.forEach(function(sp){sp._t=0;sp._live=0;sp._fb=0;});
   document.addEventListener("contextmenu",blockMenu);
-  if(!("IntersectionObserver" in window)){spans.forEach(load);return;}
-  IO=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){IO.unobserve(e.target);load(e.target);}});},{rootMargin:"800px 0px"});
-  spans.forEach(function(sp){IO.observe(sp);});
+  if(!("IntersectionObserver" in window)){NOGL=true;SP.forEach(function(sp){mount(sp,id,n);});return;}
+  IO=new IntersectionObserver(function(es){es.forEach(function(e){
+    if(e.isIntersecting){if(!e.target._live)mount(e.target,id,n);}else unmount(e.target);
+  });},{rootMargin:"1000px 0px"});
+  SP.forEach(function(sp){IO.observe(sp);});
 }
 function blockMenu(e){if(e.target.closest&&e.target.closest(".hc-lp"))e.preventDefault();}
 function reader(id,n){
@@ -186,7 +262,7 @@ function reader(id,n){
   document.title=s.title+" ตอนที่ "+n+" | INTELIOSIUS";
   var imgs="";
   for(var p=1;p<=c.pages;p++){
-    imgs+='<span class="hc-lp" data-p="'+p+'"><canvas role="img" aria-label="หน้า '+p+'"></canvas>'+(c.text?'<canvas class="hc-layer" aria-hidden="true"></canvas>':'')+'</span>';
+    imgs+='<span class="hc-lp" data-p="'+p+'"'+(c.text?' data-t="1"':'')+'><canvas role="img" aria-label="หน้า '+p+'"></canvas></span>';
   }
   var prev=s.chapters.filter(function(x){return x.n===n-1;})[0], next=s.chapters.filter(function(x){return x.n===n+1;})[0];
   app.innerHTML='<h1 style="font-size:1.4rem;margin:0 0 12px">'+s.title+' ตอนที่ '+n+'</h1><div class="tools"><a class="btn" href="#s-'+id+'">สารบัญ</a></div>'+imgs+
