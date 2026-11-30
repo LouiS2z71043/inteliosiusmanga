@@ -61,7 +61,6 @@ button[aria-pressed="true"].btn{background:var(--accent);color:var(--on-accent);
 .hc-lp{display:block;position:relative;line-height:0;background:#fff;margin:0 auto 6px;max-width:800px;min-height:200px}
 .hc-lp canvas{display:block;width:100%;height:auto}
 .hc-lp canvas.hc-layer{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;user-select:none}
-body.hide-layer .hc-layer{visibility:hidden}
 .nav{display:flex;justify-content:space-between;gap:8px;margin-top:20px}
 .empty{color:var(--muted);padding:24px 0}
 footer{text-align:center;color:var(--muted);font-size:.85rem;padding:20px}
@@ -190,9 +189,8 @@ function reader(id,n){
     imgs+='<span class="hc-lp" data-p="'+p+'"><canvas role="img" aria-label="หน้า '+p+'"></canvas>'+(c.text?'<canvas class="hc-layer" aria-hidden="true"></canvas>':'')+'</span>';
   }
   var prev=s.chapters.filter(function(x){return x.n===n-1;})[0], next=s.chapters.filter(function(x){return x.n===n+1;})[0];
-  app.innerHTML='<h1 style="font-size:1.4rem;margin:0 0 12px">'+s.title+' ตอนที่ '+n+'</h1><div class="tools"><a class="btn" href="#s-'+id+'">สารบัญ</a><button class="btn" id="tg" aria-pressed="'+!document.body.classList.contains("hide-layer")+'">แสดงตัวหนังสือ</button></div>'+imgs+
+  app.innerHTML='<h1 style="font-size:1.4rem;margin:0 0 12px">'+s.title+' ตอนที่ '+n+'</h1><div class="tools"><a class="btn" href="#s-'+id+'">สารบัญ</a></div>'+imgs+
    '<div class="nav">'+(prev?'<a class="btn" href="#r-'+id+'-'+(n-1)+'">ตอนก่อน</a>':'<span></span>')+(next?'<a class="btn primary" href="#r-'+id+'-'+(n+1)+'">ตอนถัดไป</a>':'<a class="btn" href="#s-'+id+'">สารบัญ</a>')+'</div>';
-  document.getElementById("tg").onclick=function(){var on=this.getAttribute("aria-pressed")!=="true";this.setAttribute("aria-pressed",on);document.body.classList.toggle("hide-layer",!on);};
   startPages(id,n);
 }
 function route(){

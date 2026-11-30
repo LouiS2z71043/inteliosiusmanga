@@ -44,8 +44,8 @@ button.d{color:var(--bad)}:focus-visible{outline:2px solid var(--accent);outline
   <form id="chf">
     <label>เรื่อง<select id="chs" required></select></label>
     <label>ตอนที่<input id="chn" type="number" min="1" max="9999" required></label>
-    <label>รูปหน้าทั้งหมด (เลือกหลายไฟล์ เรียงตามชื่อไฟล์ เช่น 01, 02, 03)<input id="chc" type="file" accept="image/*" multiple required></label>
-    <label>เลเยอร์ตัวหนังสือโปร่งใส (ไม่บังคับ ต้องมีจำนวนเท่ากับรูปหน้า)<input id="cht" type="file" accept="image/png,image/webp" multiple></label>
+    <label>ช่อง 1: รูปหน้าการ์ตูน (บังคับ) นี่คือรูปหลักที่คนอ่านเห็น เลือกหลายไฟล์ได้ เรียงตามชื่อไฟล์ เช่น 01, 02, 03 ถ้าตัวหนังสืออยู่ในรูปนี้แล้ว ไม่ต้องใช้ช่อง 2<input id="chc" type="file" accept="image/*" multiple required></label>
+    <label>ช่อง 2: ไฟล์ตัวหนังสือแยกพื้นโปร่งใส (ไม่บังคับ) ใช้เมื่อทำตัวหนังสือแยกไฟล์ ระบบจะซ้อนทับบนรูปช่อง 1 ให้คนอ่านเห็นเป็นภาพเดียว จำนวนไฟล์ต้องเท่ากับช่อง 1<input id="cht" type="file" accept="image/png,image/webp" multiple></label>
     <button class="p">อัปโหลดตอนนี้</button>
   </form>
 
