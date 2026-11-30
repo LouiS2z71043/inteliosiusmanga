@@ -42,15 +42,15 @@ main{max-width:1100px;margin:0 auto;padding:24px 16px 48px}
 .btn:hover{border-color:var(--accent)}
 .btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 button[aria-pressed="true"].btn{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px}
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:22px 16px}
 .card .cv{aspect-ratio:3/4;border-radius:8px;border:1px solid var(--line);background-size:cover}
 .card b{display:block;margin-top:8px;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card small{color:var(--muted)}
-.proj{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
-.pc{display:flex;gap:14px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
-.pc .cv{width:60px;aspect-ratio:3/4;border-radius:6px;background-size:cover;flex:none}
-.pc b{display:block;font-size:.95rem}
-.chip{display:inline-block;margin-top:4px;padding:1px 10px;border:1px solid var(--line);border-radius:6px;font-size:.78rem;color:var(--muted)}
+.card>a{display:block}
+.chs{display:grid;margin-top:6px}
+.chs a{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:.85rem}
+.chs a:hover span{color:var(--accent)}
+.chs small{white-space:nowrap}
 .sum{color:var(--muted);max-width:60ch}
 .sp{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
 .sp .cv{width:170px;aspect-ratio:3/4;border-radius:10px;background-size:cover;border:1px solid var(--line)}
@@ -63,7 +63,6 @@ button[aria-pressed="true"].btn{background:var(--accent);color:var(--on-accent);
 .hc-lp canvas.hc-layer{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;user-select:none}
 .nav{display:flex;justify-content:space-between;gap:8px;margin-top:20px}
 .empty{color:var(--muted);padding:24px 0}
-footer{text-align:center;color:var(--muted);font-size:.85rem;padding:20px}
 @media(max-width:640px){.hero{padding:24px 20px 52px;flex-direction:column-reverse;align-items:flex-start}.hero .arr{left:20px}nav{gap:16px}}
 </style>
 </head>
@@ -78,7 +77,6 @@ footer{text-align:center;color:var(--muted);font-size:.85rem;padding:20px}
   <div id="sbox"><input id="q" type="search" placeholder="ค้นหาชื่อเรื่อง" aria-label="ค้นหาชื่อเรื่อง"></div>
 </header>
 <main id="app"></main>
-<footer>เว็บนี้แสดงเฉพาะผลงานที่เจ้าของเว็บมีสิทธิ์เผยแพร่</footer>
 
 <script>
 /* ===== ข้อมูลเรื่อง =====
@@ -114,13 +112,26 @@ function find(id){return SERIES.filter(function(s){return s.id===id;})[0];}
 function last(s){return s.chapters[s.chapters.length-1].n;}
 function bm(){try{return JSON.parse(localStorage.getItem("kc-bm")||"[]");}catch(e){return [];}}
 function setBm(a){try{localStorage.setItem("kc-bm",JSON.stringify(a));}catch(e){}}
-function card(s){return '<a class="card" href="#s-'+s.id+'"><div class="cv" style="background-image:'+cover(s)+'"></div><b>'+s.title+'</b><small>ตอนที่ '+last(s)+'</small></a>';}
+function ago(t){
+  if(!t)return "";
+  var m=Math.floor((Date.now()-t)/6e4);
+  if(m<1)return "เมื่อสักครู่";
+  if(m<60)return m+" นาทีที่แล้ว";
+  var h=Math.floor(m/60);if(h<24)return h+" ชั่วโมงที่แล้ว";
+  var d=Math.floor(h/24);if(d<30)return d+" วันที่แล้ว";
+  if(d<365)return Math.floor(d/30)+" เดือนที่แล้ว";
+  return Math.floor(d/365)+" ปีที่แล้ว";
+}
+function card(s){
+  var cs=s.chapters.slice(-3).reverse();
+  return '<div class="card"><a href="#s-'+s.id+'"><div class="cv" style="background-image:'+cover(s)+'"></div><b>'+s.title+'</b></a><div class="chs">'+cs.map(function(c){return '<a href="#r-'+s.id+'-'+c.n+'"><span>ตอนที่ '+c.n+'</span><small>'+ago(c.at)+'</small></a>';}).join("")+'</div></div>';
+}
 function hero(){var s=SERIES[heroI];
   return '<section class="hero"><div class="bgimg" style="background-image:'+cover(s)+'"></div><div><h2>'+s.title+'</h2><p>'+s.desc+'</p><a class="btn primary" href="#s-'+s.id+'">เริ่มอ่าน</a></div><div class="cv" style="background-image:'+cover(s)+'"></div><div class="arr"><button id="hp" aria-label="เรื่องก่อนหน้า">&#8592;</button><button id="hn" aria-label="เรื่องถัดไป">&#8594;</button></div></section>';}
 function home(){
   document.title="INTELIOSIUS";
   if(!SERIES.length){app.innerHTML='<p class="empty">ยังไม่มีเรื่อง เข้าหน้า /admin เพื่อเพิ่มเรื่องแรก</p>';return;}
-  app.innerHTML=hero()+'<div class="sech"><h3>เพิ่มล่าสุด</h3><a class="btn" href="#list">ดูทั้งหมด</a></div><div class="row">'+SERIES.map(card).join("")+'</div><div class="sech"><h3>ผลงานของเรา</h3></div><div class="proj">'+SERIES.slice(0,3).map(function(s){return '<a class="pc" href="#s-'+s.id+'"><div class="cv" style="background-image:'+cover(s)+'"></div><div><b>'+s.title+'</b><span class="chip">ผลงานต้นฉบับ</span></div></a>';}).join("")+'</div>';
+  app.innerHTML=hero()+'<div class="sech"><h3>เพิ่มล่าสุด</h3><a class="btn" href="#list">ดูทั้งหมด</a></div><div class="row">'+SERIES.map(card).join("")+'</div>';
   document.getElementById("hp").onclick=function(){heroI=(heroI+SERIES.length-1)%SERIES.length;home();};
   document.getElementById("hn").onclick=function(){heroI=(heroI+1)%SERIES.length;home();};
 }

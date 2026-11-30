@@ -26,10 +26,12 @@ export const json = (d, s = 200, h = {}) =>
   new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json; charset=utf-8", ...h } });
 export async function listSeries(env, onlyWithChapters) {
   const s = (await env.DB.prepare("SELECT id,title,descr,hue,has_cover FROM series ORDER BY updated DESC").all()).results;
-  const c = (await env.DB.prepare("SELECT series_id,n,pages,text_layer FROM chapters ORDER BY n").all()).results;
+  let c;
+  try { c = (await env.DB.prepare("SELECT series_id,n,pages,text_layer,uploaded FROM chapters ORDER BY n").all()).results; }
+  catch { c = (await env.DB.prepare("SELECT series_id,n,pages,text_layer FROM chapters ORDER BY n").all()).results; }
   const out = s.map((x) => ({
     id: x.id, title: x.title, desc: x.descr, hue: x.hue, cover: !!x.has_cover,
-    chapters: c.filter((k) => k.series_id === x.id).map((k) => ({ n: k.n, pages: k.pages, text: !!k.text_layer })),
+    chapters: c.filter((k) => k.series_id === x.id).map((k) => ({ n: k.n, pages: k.pages, text: !!k.text_layer, at: k.uploaded || 0 })),
   }));
   return onlyWithChapters ? out.filter((x) => x.chapters.length) : out;
 }

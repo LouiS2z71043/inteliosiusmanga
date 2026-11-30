@@ -5,10 +5,20 @@ export async function onRequestPost({ request, env }) {
   if (!ID.test(b.seriesId || "") || !(n >= 1 && n <= 9999) || !(pages >= 1 && pages <= 500)) return json({ error: "ข้อมูลตอนไม่ถูกต้อง" }, 400);
   const s = await env.DB.prepare("SELECT id FROM series WHERE id=?").bind(b.seriesId).first();
   if (!s) return json({ error: "ไม่พบเรื่องนี้" }, 404);
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO chapters(series_id,n,pages,text_layer) VALUES(?,?,?,?) ON CONFLICT(series_id,n) DO UPDATE SET pages=excluded.pages,text_layer=excluded.text_layer").bind(b.seriesId, n, pages, b.text ? 1 : 0),
-    env.DB.prepare("UPDATE series SET updated=? WHERE id=?").bind(Date.now(), b.seriesId),
-  ]);
+  const now = Date.now();
+  const touch = () => env.DB.prepare("UPDATE series SET updated=? WHERE id=?").bind(now, b.seriesId);
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO chapters(series_id,n,pages,text_layer,uploaded) VALUES(?,?,?,?,?) ON CONFLICT(series_id,n) DO UPDATE SET pages=excluded.pages,text_layer=excluded.text_layer,uploaded=excluded.uploaded").bind(b.seriesId, n, pages, b.text ? 1 : 0, now),
+      touch(),
+    ]);
+  } catch {
+    /* ฐานข้อมูลยังไม่มีคอลัมน์ uploaded: บันทึกแบบเดิมไปก่อน */
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO chapters(series_id,n,pages,text_layer) VALUES(?,?,?,?) ON CONFLICT(series_id,n) DO UPDATE SET pages=excluded.pages,text_layer=excluded.text_layer").bind(b.seriesId, n, pages, b.text ? 1 : 0),
+      touch(),
+    ]);
+  }
   return json({ ok: true });
 }
 export async function onRequestDelete({ request, env }) {
