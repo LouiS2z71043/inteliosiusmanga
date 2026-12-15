@@ -107,7 +107,7 @@ async function refresh(){
     return '<div class="s"><div><span class="t">'+s.title+' <small>('+s.id+')</small></span>'+
       '<label style="display:inline-block"><span>'+(s.cover?'เปลี่ยนปก':'ใส่ปก')+'</span> <input type="file" accept="image/*" data-cover="'+s.id+'"></label>'+
       '<button class="d" data-ds="'+s.id+'">ลบเรื่อง</button></div>'+
-      s.chapters.map(function(c){return '<div class="ch"><span>ตอนที่ '+c.n+' ('+c.pages+' หน้า'+(c.text?', มีเลเยอร์ตัวหนังสือ':'')+')</span><button class="d" data-dc="'+s.id+':'+c.n+'">ลบ</button></div>';}).join("")+'</div>';
+      s.chapters.map(function(c){return '<div class="ch"><span>ตอนที่ '+c.n+' ('+c.pages+' หน้า'+(c.text?', มีเลเยอร์ตัวหนังสือ':'')+')</span><span><button data-rd="'+s.id+':'+c.n+'">เปิดอ่าน (โหมดแปล)</button> <button class="d" data-dc="'+s.id+':'+c.n+'">ลบ</button></span></div>';}).join("")+'</div>';
   }).join(""):'<p>ยังไม่มีเรื่อง สร้างเรื่องแรกด้านบนได้เลย</p>';
   window._list=list;
 }
@@ -145,7 +145,8 @@ $("#list").onchange=async function(e){var id=e.target.getAttribute("data-cover")
   try{msg("กำลังอัปโหลดปก ...");await put("series/"+id+"/cover.webp",e.target.files[0]);msg("เปลี่ยนปกแล้ว (เว็บอาจใช้ปกเก่าอีกสักพักเพราะแคช)");await refresh();}catch(err){msg(err.message,true);}
 };
 $("#list").onclick=async function(e){
-  var ds=e.target.getAttribute("data-ds"),dc=e.target.getAttribute("data-dc");
+  var ds=e.target.getAttribute("data-ds"),dc=e.target.getAttribute("data-dc"),rd=e.target.getAttribute("data-rd");
+  if(rd){var q=rd.split(":");try{localStorage.setItem("kc-tr","1");}catch(x){}window.open("/#r-"+q[0]+"-"+q[1],"_blank");return;}
   try{
     if(ds&&confirm("ลบเรื่อง "+ds+" พร้อมทุกตอนและรูปทั้งหมด? ย้อนกลับไม่ได้")){await api("/api/admin/series?id="+ds,{method:"DELETE"});msg("ลบเรื่องแล้ว");await refresh();}
     if(dc){var p=dc.split(":");if(confirm("ลบตอนที่ "+p[1]+" พร้อมรูปทั้งหมด?")){await api("/api/admin/chapter?seriesId="+p[0]+"&n="+p[1],{method:"DELETE"});msg("ลบตอนแล้ว");await refresh();}}
